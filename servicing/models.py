@@ -1,6 +1,13 @@
+from time import timezone
 from django.db import models
 from django.conf import settings
+from django.utils.timezone import now
 import uuid
+from .constants import (
+    PaymentFrequencyChoices,
+    StatusChoices,
+    PaymentModeChoices,
+    PaymentImplementationChoices)
 
 
 class RelatedParty(models.Model):
@@ -51,49 +58,28 @@ class Loan(models.Model):
 class PaymentRequest(models.Model):
     """Model representing a payment request for a loan"""
     
-    PAYMENT_IMPLEMENTATION_CHOICES = [
-        ('stripe', 'Stripe'),
-    ]
-    
-    PAYMENT_MODE_CHOICES = [
-        ('ach', 'ACH'),
-    ]
-    
-    STATUS_CHOICES = [
-        ('initiated', 'Initiated'),
-        ('processing', 'Processing'),
-        ('completed', 'Completed'),
-        ('cancelled', 'Cancelled'),
-    ]
-    
-    PAYMENT_FREQUENCY_CHOICES = [
-        ('one_time', 'One Time'),
-        ('monthly', 'Monthly'),
-        ('weekly', 'Weekly'),
-        ('bi-weekly', 'Bi-Weekly'),
-    ]
-    
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     payment_implementation = models.CharField(
         max_length=20,
-        choices=PAYMENT_IMPLEMENTATION_CHOICES,
-        default='stripe'
+        choices=PaymentImplementationChoices.choices,
+        default=PaymentImplementationChoices.STRIPE
     )
     payment_mode = models.CharField(
         max_length=20,
-        choices=PAYMENT_MODE_CHOICES,
-        default='ach'
+        choices=PaymentModeChoices.choices,
+        default=PaymentModeChoices.ACH
     )
     payment_amount = models.DecimalField(max_digits=12, decimal_places=2)
     status = models.CharField(
         max_length=20,
-        choices=STATUS_CHOICES,
-        default='initiated'
+        choices=StatusChoices.choices,
+        default=StatusChoices.INITIATED
     )
-    status_changed_at = models.DateTimeField(blank=True, null=True)
+    # Added default to now for easier tracking of status changes
+    status_changed_at = models.DateTimeField(blank=True, null=True, default=now)
     payment_frequency = models.CharField(
         max_length=20,
-        choices=PAYMENT_FREQUENCY_CHOICES
+        choices=PaymentFrequencyChoices.choices
     )
     loan = models.ForeignKey(
         Loan,
@@ -138,3 +124,12 @@ class PaymentHistory(models.Model):
     
     def __str__(self):
         return f"Payment {self.id} - {self.loan.loan_number}"
+
+class WebhookRequest(models.Model):
+    request_key = models.CharField(max_length=255, unique=True, db_index=True)
+    loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name='webhook_requests')
+    payment_request = models.ForeignKey(PaymentRequest, on_delete=models.CASCADE, related_name='webhook_requests')
+    processed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-processed_at']
