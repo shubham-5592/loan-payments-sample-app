@@ -14,8 +14,9 @@ from .serializers import (
 )
 from .constants import PaymentImplementationChoices, PaymentModeChoices, StatusChoices
 from .permissions import IsRelatedPartyOwner, IsLoanOwner, IsPaymentRequestCreator
-from .webhook_utils import validate_auth, WebhookAuthenticationError, process_payment_webhook
+from .utils import validate_auth, WebhookAuthenticationError
 from django.db import transaction
+from .services.payment_service import process_payment
 
 
 class RelatedPartyViewSet(viewsets.ModelViewSet):
@@ -101,18 +102,23 @@ class LoanViewSet(viewsets.ModelViewSet):
     def payment_webhook(self, request, pk=None):
         """Webhook endpoint to update payment request status to processed (success)"""
         try:
-            is_duplicate = validate_auth(request=request)
+            is_duplicate, idempotency_key, payment_request_id = validate_auth(request=request)
             if is_duplicate:
                 return Response({'detail': 'Duplicate webhook request. Request already processed.'}, status=status.HTTP_200_OK)
             with transaction.atomic():
-                result = process_payment_webhook(loan_id=pk, payload=request.data)
+                payment_request_obj = process_payment(
+                    idempotency_key=idempotency_key,
+                    payment_request_id=payment_request_id,
+                    loan_id=pk, 
+                    payload=request.data
+                )
             
         except WebhookAuthenticationError as exc:
             return Response({'detail': str(exc)}, status=exc.status_code)
         except ValueError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        serializer = LoanPaymentWebhookSerializer(result)
+        serializer = LoanPaymentWebhookSerializer(payment_request_obj)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
