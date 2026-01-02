@@ -14,9 +14,9 @@ from .serializers import (
 )
 from .constants import PaymentImplementationChoices, PaymentModeChoices, StatusChoices
 from .permissions import IsRelatedPartyOwner, IsLoanOwner, IsPaymentRequestCreator
-from .utils import validate_auth, WebhookAuthenticationError
+from .utils.webhook_utils import validate_auth, WebhookAuthenticationError
 from django.db import transaction
-from .services.payment_service import process_payment
+from .utils.payment_utils import process_payment
 
 
 class RelatedPartyViewSet(viewsets.ModelViewSet):

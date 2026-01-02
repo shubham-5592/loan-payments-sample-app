@@ -24,7 +24,7 @@ MAX_RETRIES = 3  # Maximum number of send attempts
 RETRY_DELAY_SECONDS = 5  # Delay between retries in seconds
 
 
-def send_payment_completed_email(payment_request):
+def send_payment_completed_email(payment_request, related_party):
     """
     Send email notification when payment completes.
     
@@ -42,7 +42,6 @@ def send_payment_completed_email(payment_request):
     """
     
     # Validate email address
-    related_party = payment_request.loan.contact
     if not related_party.email:
         error = f"Related party {related_party.id} has no email address"
         # logger.warning(error)

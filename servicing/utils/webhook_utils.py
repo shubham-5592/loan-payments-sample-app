@@ -4,8 +4,8 @@ import time
 from django.conf import settings
 from django.utils.crypto import constant_time_compare
 from django.utils.timezone import now
-from .models import WebhookRequest, PaymentRequest, PaymentHistory
-from .constants import StatusChoices
+from ..models import WebhookRequest, PaymentRequest, PaymentHistory
+from ..constants import StatusChoices
 import json
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_401_UNAUTHORIZED, HTTP_500_INTERNAL_SERVER_ERROR
 

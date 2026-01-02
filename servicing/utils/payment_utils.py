@@ -1,7 +1,7 @@
 from ..models import PaymentRequest, PaymentHistory
 from ..constants import StatusChoices
 from django.utils.timezone import now
-from ..utils import record_webhook_processed
+from .webhook_utils import record_webhook_processed
 
 
 def process_payment(idempotency_key, payment_request_id, loan_id, payload):
