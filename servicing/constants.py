@@ -22,3 +22,11 @@ class PaymentModeChoices(models.TextChoices):
 
 class PaymentImplementationChoices(models.TextChoices):
     STRIPE = ("stripe", "Stripe")
+
+class NotificationStatusChoices(models.TextChoices):
+    PENDING = ("pending", "Pending")
+    SENT = ("sent", "Sent")
+    FAILED = ("failed", "Failed")
+    BOUNCED = ("bounced", "Bounced")
+
+company_name = "LoanServicing Pvt. Ltd."

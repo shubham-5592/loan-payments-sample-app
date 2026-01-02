@@ -1,0 +1,21 @@
+Dear {{ related_party_name }},
+
+This email confirms that your recent payment has been successfully processed.
+
+-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
+PAYMENT DETAILS                             
+-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
+Loan Number    |    {{ loan_number }}
+Payment Amount |    ₹ {{ payment_amount }}
+Payment Date   |    {{ payment_date }}
+Status         |    COMPLETED
+-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
+
+Thank you for your timely payment.
+
+If you have any questions regarding this payment or your loan account, please contact our support team:
+
+Email: {{ support_email }}
+
+Best regards,
+{{ company_name }}

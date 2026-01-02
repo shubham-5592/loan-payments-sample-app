@@ -1,4 +1,3 @@
-from time import timezone
 from django.db import models
 from django.conf import settings
 from django.utils.timezone import now
@@ -7,7 +6,8 @@ from .constants import (
     PaymentFrequencyChoices,
     StatusChoices,
     PaymentModeChoices,
-    PaymentImplementationChoices)
+    PaymentImplementationChoices,
+    NotificationStatusChoices)
 
 
 class RelatedParty(models.Model):
@@ -125,7 +125,9 @@ class PaymentHistory(models.Model):
     def __str__(self):
         return f"Payment {self.id} - {self.loan.loan_number}"
 
+
 class WebhookRequest(models.Model):
+    """Model to track processed webhook requests to ensure idempotency."""
     request_key = models.CharField(max_length=255, unique=True, db_index=True)
     loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name='webhook_requests')
     payment_request = models.ForeignKey(PaymentRequest, on_delete=models.CASCADE, related_name='webhook_requests')
@@ -133,3 +135,77 @@ class WebhookRequest(models.Model):
 
     class Meta:
         ordering = ['-processed_at']
+
+
+
+class EmailNotification(models.Model):
+    """
+    Tracks email notifications sent to related parties. Includes type, status, recipient,
+    content, and retry information.
+    """
+    
+    # Unique identifier
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    
+    payment_request = models.ForeignKey(
+        'PaymentRequest',
+        on_delete=models.CASCADE,
+        related_name='email_notifications'
+    )
+    
+    # Email details
+    recipient_email = models.EmailField()  # We have stored email in RelatedParty, but storing here in case the user goes and changes email id later.
+    subject = models.CharField(max_length=255)
+    email_body_text = models.TextField(blank=True)
+    
+    # Status tracking
+    status = models.CharField(
+        max_length=20,
+        choices=NotificationStatusChoices.choices,
+        default=NotificationStatusChoices.PENDING,
+        db_index=True
+    )
+    error_message = models.TextField(blank=True)
+    
+    # Retry tracking
+    attempt_count = models.PositiveIntegerField(default=0)
+    last_attempted_at = models.DateTimeField(null=True, blank=True)
+    
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+    
+    def mark_sent(self):
+        """Mark email as successfully sent."""
+        self.status = NotificationStatusChoices.SENT
+        self.sent_at = now()
+        self.save(update_fields=['status', 'sent_at'])
+    
+    def mark_failed(self, error_msg):
+        """Mark email as failed with error details."""
+        self.status = NotificationStatusChoices.FAILED
+        self.error_message = error_msg
+        self.attempt_count += 1
+        self.last_attempted_at = now()
+        self.save(update_fields=[
+            'status',
+            'error_message',
+            'attempt_count',
+            'last_attempted_at',
+        ])
+
+    def mark_bounced(self, error_msg):
+        """Mark email as bounced with error details."""
+        self.status = NotificationStatusChoices.BOUNCED
+        self.error_message = error_msg
+        self.attempt_count += 1
+        self.last_attempted_at = now()
+        self.save(update_fields=[
+            'status',
+            'error_message',
+            'attempt_count',
+            'last_attempted_at',
+        ])

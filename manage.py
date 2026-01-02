@@ -19,5 +19,5 @@ def main():
 
 
 if __name__ == '__main__':
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'myproject.settings.development')
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'myproject.settings.dev')
     main()

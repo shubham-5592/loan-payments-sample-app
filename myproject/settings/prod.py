@@ -53,3 +53,30 @@ LOGGING = {
         },
     },
 }
+
+
+WEBHOOK_SIGNING_SECRET = os.getenv('WEBHOOK_SIGNING_SECRET')
+
+# email config
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+
+
+# SMTP Configuration (for production)
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = 10
+
+# Email template directories
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],
+        # ... existing config ...
+    },
+]
+
+SUPPORT_EMAIL = 'support@loanservicing.example.com'
+DEFAULT_FROM_EMAIL = 'noreply@loanservices.example.com'

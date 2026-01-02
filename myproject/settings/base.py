@@ -23,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY WARNING: keep the secret key used in production secret!
 
 # Assumption that the environment variable DJANGO_SECRET_KEY is set in the server. if not then we can use a .env file and dotenv module to load it.
-SECRET_KEY = os.enviro.get('DJANGO_SECRET_KEY', "")
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', "")
 
 
 # Application definition
