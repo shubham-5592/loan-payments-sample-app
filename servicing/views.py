@@ -17,6 +17,11 @@ from .permissions import IsRelatedPartyOwner, IsLoanOwner, IsPaymentRequestCreat
 from .utils.webhook_utils import validate_auth, WebhookAuthenticationError
 from django.db import transaction
 from .utils.payment_utils import process_payment
+from .utils.audit_utils import audit_log
+from .constants import AuditEventType
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class RelatedPartyViewSet(viewsets.ModelViewSet):
@@ -101,8 +106,22 @@ class LoanViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='payment-webhook', authentication_classes=[],permission_classes=[])
     def payment_webhook(self, request, pk=None):
         """Webhook endpoint to update payment request status to processed (success)"""
+        ip_addr = request.META.get('REMOTE_ADDR')
+        # Log webhook received
+        audit_log(
+            event_type=AuditEventType.WEBHOOK_RECEIVED,
+            entity_type='Loan',
+            entity_id=pk,
+            description=f"Webhook received for loan {pk}",
+            details={
+                'ip_address': ip_addr,
+                'headers': dict(request.headers),
+            },
+            user_ip=ip_addr
+        )
+        logger.info(f"Webhook received for loan {pk}")
         try:
-            is_duplicate, idempotency_key, payment_request_id = validate_auth(request=request)
+            is_duplicate, idempotency_key, payment_request_id = validate_auth(request=request, loan_id=pk, ip_addr=ip_addr)
             if is_duplicate:
                 return Response({'detail': 'Duplicate webhook request. Request already processed.'}, status=status.HTTP_200_OK)
             with transaction.atomic():

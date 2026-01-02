@@ -2,6 +2,8 @@ from ..models import PaymentRequest, PaymentHistory
 from ..constants import StatusChoices
 from django.utils.timezone import now
 from .webhook_utils import record_webhook_processed
+from .audit_utils import audit_log
+from ..constants import AuditEventType
 
 
 def process_payment(idempotency_key, payment_request_id, loan_id, payload):
@@ -46,6 +48,7 @@ def process_payment(idempotency_key, payment_request_id, loan_id, payload):
             loan=payment_request.loan,
         )
         record_webhook_processed(idempotency_key, loan_id, payment_request_id)
+        # TODO: reduce the amount from loan balance
 
     else:
         payment_request.status = StatusChoices.PROCESSING.name

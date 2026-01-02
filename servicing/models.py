@@ -7,7 +7,8 @@ from .constants import (
     StatusChoices,
     PaymentModeChoices,
     PaymentImplementationChoices,
-    NotificationStatusChoices)
+    NotificationStatusChoices,
+    AuditEventType)
 
 
 class RelatedParty(models.Model):
@@ -24,6 +25,10 @@ class RelatedParty(models.Model):
         blank=True,
         null=True
     )
+    
+    # Audit trail timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         verbose_name_plural = 'Related Parties'
@@ -48,6 +53,10 @@ class Loan(models.Model):
         related_name='loans'
     )
     
+    # Audit trail timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
     class Meta:
         ordering = ['-payment_due_date']
     
@@ -89,6 +98,8 @@ class PaymentRequest(models.Model):
     payment_date = models.DateField(blank=True, null=True)
     next_payment_date = models.DateField(blank=True, null=True)
     created = models.DateTimeField(auto_now_add=True)
+    # Audit trail timestamp
+    updated = models.DateTimeField(auto_now=True)
     request_raised_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -128,6 +139,7 @@ class PaymentHistory(models.Model):
 
 class WebhookRequest(models.Model):
     """Model to track processed webhook requests to ensure idempotency."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     request_key = models.CharField(max_length=255, unique=True, db_index=True)
     loan = models.ForeignKey(Loan, on_delete=models.CASCADE, related_name='webhook_requests')
     payment_request = models.ForeignKey(PaymentRequest, on_delete=models.CASCADE, related_name='webhook_requests')
@@ -173,6 +185,8 @@ class EmailNotification(models.Model):
     
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Audit trail timestamps
+    updated_at = models.DateTimeField(auto_now=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
@@ -209,3 +223,49 @@ class EmailNotification(models.Model):
             'attempt_count',
             'last_attempted_at',
         ])
+
+
+class AuditLog(models.Model):
+    """
+    Audit log entry for tracking system events.
+    
+    Records who did what, when, and on which object.
+    """
+    
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    
+    # Event metadata
+    event_type = models.CharField(max_length=50, choices=AuditEventType.choices, db_index=True)
+    
+    # Who performed the action
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        blank=True, related_name='audit_logs')
+    user_ip = models.GenericIPAddressField(null=True, blank=True)
+    
+    # What entity was affected
+    entity_type = models.CharField(max_length=50)  # 'RelatedParty', 'Loan', etc.
+    entity_id = models.UUIDField(db_index=True)  # ID of affected entity
+    
+    # State changes
+    old_values = models.JSONField(null=True, blank=True)  # Previous state
+    new_values = models.JSONField(null=True, blank=True)  # New state
+    changed_fields = models.JSONField(null=True, blank=True)  # Which fields changed
+    
+    # Additional context
+    description = models.TextField(blank=True)  # Human-readable summary
+    details = models.JSONField(null=True, blank=True)  # Additional data
+    
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['event_type', 'created_at']),
+            models.Index(fields=['entity_type', 'entity_id']),
+            models.Index(fields=['user', 'created_at']),
+        ]
+    
+    def __str__(self):
+        return f"{self.event_type} on {self.entity_type}#{self.entity_id} by {self.user or 'system'}"
+

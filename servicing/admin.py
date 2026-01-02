@@ -5,7 +5,8 @@ from .models import (
     PaymentRequest, 
     PaymentHistory,
     WebhookRequest,
-    EmailNotification
+    EmailNotification,
+    AuditLog
     )
 
 @admin.register(RelatedParty)
@@ -35,12 +36,37 @@ class PaymentHistoryAdmin(admin.ModelAdmin):
 
 @admin.register(WebhookRequest)
 class WebhookRequestAdmin(admin.ModelAdmin):
-    list_display = ('id', 'received_at', 'idempotency_key', 'processed')
-    search_fields = ('id', 'idempotency_key')
-    list_filter = ('processed',)
+    list_display = ('id', 'processed_at', 'request_key', 'payment_request_id', 'loan_id')
+    search_fields = ('id', 'request_key')
+    list_filter = ('loan_id',)
 
 @admin.register(EmailNotification)
 class EmailNotificationAdmin(admin.ModelAdmin):
-    list_display = ('id', 'to_email', 'subject', 'sent_at', 'status')
-    search_fields = ('to_email', 'subject')
+    list_display = ('id', 'recipient_email', 'subject', 'sent_at', 'status')
+    search_fields = ('recipient_email', 'subject')
     list_filter = ('status',)
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    """Admin interface for viewing audit logs."""
+    
+    list_display = [
+        'entity_type',
+        'user',
+        'created_at',
+        'description'
+    ]
+    list_filter = ['event_type', 'created_at', 'entity_type']
+    search_fields = ['entity_id', 'user__username', 'description']
+    readonly_fields = [
+        'id',
+        'event_type',
+        'user',
+        'entity_type',
+        'entity_id',
+        'changed_fields',
+        'description',
+        'created_at',
+        'user_ip'
+    ]
+    date_hierarchy = 'created_at'
