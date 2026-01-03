@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from ..models import PaymentRequest, PaymentHistory
 from ..constants import StatusChoices
 from django.utils.timezone import now
@@ -26,19 +27,21 @@ def process_payment(idempotency_key, payment_request_id, loan_id, payload):
             id=payment_request_id,
             loan_id=loan_id,
         )
+    except ValidationError:
+        raise ValueError('Invalid PaymentRequest ID format.')
     except PaymentRequest.DoesNotExist:
         raise ValueError('PaymentRequest not found')
     
     # Only allow update if not already completed/cancelled
     if payment_request.status in [
-        StatusChoices.COMPLETED.name,
-        StatusChoices.CANCELLED.name,
+        StatusChoices.COMPLETED,
+        StatusChoices.CANCELLED,
     ]:
         raise ValueError('PaymentRequest already processed.')
 
     # Removed multiple save points, updating fields in a single save call
-    if payload_status == StatusChoices.COMPLETED.name:
-        payment_request.status = StatusChoices.COMPLETED.name
+    if payload_status == StatusChoices.COMPLETED:
+        payment_request.status = StatusChoices.COMPLETED
         payment_request.status_changed_at = status_changed_at
         payment_request.save(update_fields=['status', 'status_changed_at'])
 
@@ -48,10 +51,9 @@ def process_payment(idempotency_key, payment_request_id, loan_id, payload):
             loan=payment_request.loan,
         )
         record_webhook_processed(idempotency_key, loan_id, payment_request_id)
-        # TODO: reduce the amount from loan balance
-
+        payment_request
     else:
-        payment_request.status = StatusChoices.PROCESSING.name
+        payment_request.status = StatusChoices.PROCESSING
         payment_request.status_changed_at = status_changed_at
         payment_request.save(update_fields=['status', 'status_changed_at'])
     

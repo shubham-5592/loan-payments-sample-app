@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.utils.timezone import now
+from django.forms.models import model_to_dict
 import uuid
 from .constants import (
     PaymentFrequencyChoices,
@@ -11,7 +12,26 @@ from .constants import (
     AuditEventType)
 
 
-class RelatedParty(models.Model):
+class ModelToDictMixin:
+    def to_dict(self, fields=None, exclude=None):
+        """
+        Convert model instance to dict.
+        
+        Args:
+            fields (list): Optional list of fields to include
+            exclude (list): Optional list of fields to exclude
+        
+        Returns:
+            dict
+        """
+        return model_to_dict(
+            self,
+            fields=fields,
+            exclude=exclude,
+        )
+
+
+class RelatedParty(ModelToDictMixin, models.Model):
     """Model representing a related party associated with a user"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     first_name = models.CharField(max_length=150)
@@ -38,7 +58,7 @@ class RelatedParty(models.Model):
         return f"{self.first_name} {self.last_name}"
 
 
-class Loan(models.Model):
+class Loan(ModelToDictMixin, models.Model):
     """Model representing a loan"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     loan_number = models.CharField(max_length=50, unique=True)
@@ -64,7 +84,7 @@ class Loan(models.Model):
         return f"Loan {self.loan_number}"
 
 
-class PaymentRequest(models.Model):
+class PaymentRequest(ModelToDictMixin, models.Model):
     """Model representing a payment request for a loan"""
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -113,7 +133,7 @@ class PaymentRequest(models.Model):
         return f"Payment Request {self.id} - {self.loan.loan_number}"
 
 
-class PaymentHistory(models.Model):
+class PaymentHistory(ModelToDictMixin, models.Model):
     """Model representing payment history for a loan"""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     payment_amount = models.DecimalField(max_digits=12, decimal_places=2)

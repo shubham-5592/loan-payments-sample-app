@@ -1,7 +1,7 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from .models import RelatedParty, Loan, PaymentRequest, PaymentHistory
+from .models import RelatedParty, Loan, PaymentRequest, PaymentHistory, WebhookRequest
 from .serializers import (
     RelatedPartySerializer,
     LoanSerializer,
@@ -73,8 +73,10 @@ class LoanViewSet(viewsets.ModelViewSet):
     def initiate_payment_request(self, request, pk=None):
         """Process a payment for this loan: create a PaymentRequest and return it"""
         loan = self.get_object()
+        data = request.data.copy()
+        data['loan'] = str(loan.id)  # Ensure the loan is set correctly
         serializer = LoanPaymentRequestCreateSerializer(
-            data=request.data,
+            data=data,
             context={'request': request},
         )
         if not serializer.is_valid():
@@ -83,9 +85,9 @@ class LoanViewSet(viewsets.ModelViewSet):
         payment_request = serializer.save(
             loan=loan,
             request_raised_by=request.user,
-            payment_implementation=request.data.get('payment_implementation', PaymentImplementationChoices.STRIPE.name),
-            payment_mode=request.data.get('payment_mode', PaymentModeChoices.ACH.name),
-            status=StatusChoices.INITIATED.name,
+            payment_implementation=request.data.get('payment_implementation', PaymentImplementationChoices.STRIPE),
+            payment_mode=request.data.get('payment_mode', PaymentModeChoices.ACH),
+            status=StatusChoices.INITIATED,
         )
 
         return Response(
@@ -123,7 +125,9 @@ class LoanViewSet(viewsets.ModelViewSet):
         try:
             is_duplicate, idempotency_key, payment_request_id = validate_auth(request=request, loan_id=pk, ip_addr=ip_addr)
             if is_duplicate:
-                return Response({'detail': 'Duplicate webhook request. Request already processed.'}, status=status.HTTP_200_OK)
+                payment_request_obj = WebhookRequest.objects.get(request_key=idempotency_key).payment_request
+                serializer = LoanPaymentWebhookSerializer(payment_request_obj)
+                return Response(serializer.data, status=status.HTTP_200_OK)
             with transaction.atomic():
                 payment_request_obj = process_payment(
                     idempotency_key=idempotency_key,
@@ -165,13 +169,13 @@ class PaymentRequestViewSet(viewsets.ModelViewSet):
     def cancel(self, request, pk=None):
         """Cancel a payment request"""
         payment_request = self.get_object()
-        if payment_request.status in [StatusChoices.COMPLETED.name, StatusChoices.CANCELLED.name]:
+        if payment_request.status in [StatusChoices.COMPLETED, StatusChoices.CANCELLED]:
             return Response(
                 {'detail': 'Cannot cancel a completed or already cancelled request'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        payment_request.status = StatusChoices.CANCELLED.name
+        payment_request.status = StatusChoices.CANCELLED
         # Only update the status field
         payment_request.save(update_fields=['status'])
         return Response(self.get_serializer(payment_request).data)

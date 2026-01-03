@@ -7,10 +7,10 @@ import hashlib
 from decimal import Decimal
 from django.test import TestCase
 from rest_framework.test import APIClient
-
-from .factories import UserFactory, LoanFactory
-from .models import PaymentRequest, PaymentHistory
-from .constants import PaymentStatus
+import time
+from servicing.tests.factoru_utils import UserFactory, LoanFactory
+from servicing.models import PaymentRequest, PaymentHistory
+from servicing.constants import StatusChoices
 
 
 @pytest.mark.django_db
@@ -34,7 +34,7 @@ class TestCompletePaymentFlow(TestCase):
             'payment_date': '2025-02-01',
         }
         response = self.client.post(
-            f'/api/loans/{self.loan.id}/initiate-payment-request/',
+            f'/api/loans/{self.loan.id}/initiate_payment_request/',
             pr_data
         )
         assert response.status_code == 201
@@ -42,7 +42,7 @@ class TestCompletePaymentFlow(TestCase):
         
         # Step 2: Verify payment request created
         pr = PaymentRequest.objects.get(id=payment_request_id)
-        assert pr.status == PaymentStatus.INITIATED
+        assert pr.status == StatusChoices.INITIATED
         assert pr.payment_amount == Decimal('5000.00')
         
         # Step 3: Webhook processes payment
@@ -54,7 +54,8 @@ class TestCompletePaymentFlow(TestCase):
         
         from django.conf import settings
         secret = settings.WEBHOOK_SIGNING_SECRET
-        payload_bytes = json.dumps(webhook_payload).encode()
+        timestamp = int(time.time())
+        payload_bytes = f"{timestamp}.{json.dumps(webhook_payload)}".encode('utf-8')
         signature = hmac.new(
             secret.encode(),
             payload_bytes,
@@ -68,13 +69,14 @@ class TestCompletePaymentFlow(TestCase):
             f'/api/loans/{self.loan.id}/payment-webhook/',
             webhook_payload,
             content_type='application/json',
-            HTTP_X_WEBHOOK_SIGNATURE=signature
+            HTTP_X_WEBHOOK_SIGNATURE=signature,
+            HTTP_X_WEBHOOK_TIMESTAMP=timestamp
         )
         assert response.status_code == 200
         
         # Step 4: Verify payment completed
         pr.refresh_from_db()
-        assert pr.status == PaymentStatus.COMPLETED
+        assert pr.status == StatusChoices.COMPLETED
         
         # Step 5: Verify payment history created
         history = PaymentHistory.objects.filter(payment_request=pr)
@@ -92,14 +94,14 @@ class TestCompletePaymentFlow(TestCase):
             'payment_date': '2025-02-01',
         }
         response1 = self.client.post(
-            f'/api/loans/{self.loan.id}/initiate-payment-request/',
+            f'/api/loans/{self.loan.id}/initiate_payment_request/',
             pr_data
         )
         assert response1.status_code == 201
         
         # Create second payment with same amount (should be allowed - separate requests)
         response2 = self.client.post(
-            f'/api/loans/{self.loan.id}/initiate-payment-request/',
+            f'/api/loans/{self.loan.id}/initiate_payment_request/',
             pr_data
         )
         assert response2.status_code == 201

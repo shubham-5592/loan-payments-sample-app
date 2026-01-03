@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import RelatedParty, Loan, PaymentRequest, PaymentHistory
+from .models import RelatedParty, Loan, PaymentRequest, PaymentHistory, WebhookRequest
 
 
 class RelatedPartySerializer(serializers.ModelSerializer):
@@ -86,7 +86,7 @@ class LoanPaymentRequestCreateSerializer(serializers.ModelSerializer):
             'raised_by_username',
         ]
         # Added request_raised_by to read_only_fields to prevent wrong users raising requests and stat
-        read_only_fields = ["id", "created", "loan", "request_raised_by", "status", "status_changed_at"]
+        read_only_fields = ["id", "created", "request_raised_by", "status", "status_changed_at"]
     
     
     def validate(self, attrs):
@@ -124,11 +124,9 @@ class LoanPaymentRequestCreateSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class LoanPaymentWebhookSerializer(serializers.Serializer):
+class LoanPaymentWebhookSerializer(LoanPaymentRequestReadSerializer):
     """Serializer for processing payment webhook payload for the API /loans"""
-    payment_request_id = serializers.UUIDField()
-    status = serializers.ChoiceField(choices=['processing', 'completed'])
-    status_changed_at = serializers.DateTimeField()
+    pass
 
 
 class LoanPaymentHistorySerializer(serializers.ModelSerializer):

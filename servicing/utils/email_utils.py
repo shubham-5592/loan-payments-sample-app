@@ -17,6 +17,7 @@ from django.core.validators import validate_email
 import logging
 import time
 from ..constants import company_name
+from ..models import EmailNotification
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +77,7 @@ def send_payment_completed_email(payment_request, related_party):
     
     # getting the templates for email
     try:
-        text_content = render_to_string(
-            'servicing/emails/payment_succesfull.txt',
-            context
-        )
+        text_content = render_to_string('payment_succesfull.txt', context)
     except Exception as e:
         error = f"Template rendering error: {str(e)}"
         logger.error(error)
@@ -139,3 +137,43 @@ def send_payment_completed_email(payment_request, related_party):
         'attempt_count': attempt_count,
         'error': last_error
     }
+
+
+def send_payment_and_record(notification_id, payment_request, related_party):
+    """
+    Wrapper to send payment completed email and return result for recording.
+    
+    Args:
+        notification_id: ID of the EmailNotification record
+        payment_request: PaymentRequest instance
+        related_party: RelatedParty instance to notify
+    """
+
+    notification = EmailNotification.objects.select_related(
+        'payment_request',
+        'payment_request__loan',
+        'payment_request__loan__contact',
+    ).get(id=notification_id)
+
+    result = send_payment_completed_email(
+        payment_request=notification.payment_request,
+        related_party=notification.payment_request.loan.contact,
+    )
+
+    # Update notification record with result
+    if result['success']:
+        notification.mark_sent()
+        logger.info(
+            f"Payment completion email sent for PaymentRequest {payment_request.id} "
+            f"to {related_party.email}"
+        )
+    else:
+        notification.mark_failed(
+            error_msg=result['error'] or result['message'],
+            attempt_count=result['attempt_count']
+        )
+        logger.error(
+            f"Failed to send payment completion email for PaymentRequest "
+            f"{payment_request.id}: {result['message']}"
+        )
+    return

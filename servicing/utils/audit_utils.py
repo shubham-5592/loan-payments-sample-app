@@ -1,3 +1,6 @@
+from datetime import datetime, date
+from decimal import Decimal
+import uuid
 from ..models import AuditLog
 
 
@@ -44,8 +47,8 @@ def audit_log(
         user_ip=user_ip,
         entity_type=entity_type,
         entity_id=entity_id,
-        old_values=old_values,
-        new_values=new_values,
+        old_values=make_json_safe(old_values),
+        new_values=make_json_safe(new_values),
         changed_fields=changed_fields,
         description=description,
         details=details
@@ -83,3 +86,21 @@ def cache_old_instance(sender, instance):
         instance._old_instance = sender.objects.get(pk=instance.pk)
     except sender.DoesNotExist:
         instance._old_instance = None
+
+
+def json_safe(value):
+    if isinstance(value, Decimal):
+        return str(value)  # DO NOT convert to float (precision loss)
+    if isinstance(value, (uuid.UUID,)):
+        return str(value)
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return value
+
+
+def make_json_safe(data: dict) -> dict:
+    if data is None: return data
+    return {
+        key: json_safe(value)
+        for key, value in data.items()
+    }

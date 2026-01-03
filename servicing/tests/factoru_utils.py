@@ -39,7 +39,7 @@ class RelatedPartyFactory(DjangoModelFactory):
     first_name = factory.Faker('first_name')
     last_name = factory.Faker('last_name')
     email = factory.Faker('email')
-    phone = factory.Faker('phone_number')
+    phone = factory.LazyFunction(lambda: factory.Faker._get_faker().phone_number()[:20])
     user = factory.SubFactory(UserFactory)
 
 

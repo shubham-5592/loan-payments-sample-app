@@ -8,8 +8,8 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from django.db import transaction
 from .models import PaymentHistory, EmailNotification
-from .utils.email_utils import send_payment_completed_email
-from .constants import StatusChoices, AuditEventType
+from .utils.email_utils import send_payment_and_record
+from .constants import StatusChoices, AuditEventType, NotificationStatusChoices
 import logging
 from django.forms.models import model_to_dict
 
@@ -68,7 +68,7 @@ def notify_on_payment_completed(sender, instance, created, **kwargs):
     existing_notification = EmailNotification.objects.filter(
         payment_request=payment_request,
         recipient_email=related_party.email,
-        status=EmailNotification.NotificationStatus.SENT
+        status=NotificationStatusChoices.SENT
     ).first()
     
     if existing_notification:
@@ -81,37 +81,17 @@ def notify_on_payment_completed(sender, instance, created, **kwargs):
     # Create or update email notification record
     notification, created = EmailNotification.objects.get_or_create(
         payment_request=payment_request,
-        notification_type=EmailNotification.NotificationType.PAYMENT_COMPLETED,
         recipient_email=related_party.email,
-        defaults={
-            'related_party': related_party,
-            'subject': f"Payment Confirmation - Loan {payment_request.loan.loan_number}",
-            'status': EmailNotification.NotificationStatus.PENDING,
-        }
+        subject=f"Payment Confirmation - Loan {payment_request.loan.loan_number}",
+        status=NotificationStatusChoices.PENDING,
     )
     
     
     # Send email after transaction commit
-    result = transaction.on_commit(
-        lambda: send_payment_completed_email(payment_request, related_party)
-    )    
-    
-    # Update notification record with result
-    if result['success']:
-        notification.mark_sent()
-        logger.info(
-            f"Payment completion email sent for PaymentRequest {payment_request.id} "
-            f"to {related_party.email}"
-        )
-    else:
-        notification.mark_failed(
-            error_msg=result['error'] or result['message'],
-            attempt_count=result['attempt_count']
-        )
-        logger.error(
-            f"Failed to send payment completion email for PaymentRequest "
-            f"{payment_request.id}: {result['message']}"
-        )
+    transaction.on_commit(
+        lambda: send_payment_and_record(notification.id, payment_request, related_party)
+    )
+    return
 
 
 @receiver(pre_save, sender=RelatedParty)
@@ -126,7 +106,7 @@ def log_related_party_changes(sender, instance, created, **kwargs):
     if created:
         transaction.on_commit(
             lambda: audit_log(
-                event_type=AuditEventType.RELATED_PARTY_CREATED.name,
+                event_type=AuditEventType.RELATED_PARTY_CREATED,
                 user=instance.user,
                 entity_type='RelatedParty',
                 entity_id=instance.id,
@@ -148,13 +128,12 @@ def log_related_party_changes(sender, instance, created, **kwargs):
 
     transaction.on_commit(
         lambda: audit_log(
-            event_type=AuditEventType.RELATED_PARTY_UPDATED.name,
+            event_type=AuditEventType.RELATED_PARTY_UPDATED,
             user=instance.user,
             entity_type='RelatedParty',
             entity_id=instance.id,
             old_values=old_vals,
             new_values=new_vals,
-            changed_fields=changed,
             description=f"Updated related party: {instance}"
         )
     )
@@ -180,8 +159,8 @@ def log_loan_changes(sender, instance, created, **kwargs):
     if created:
         transaction.on_commit(
             lambda: audit_log(
-                event_type=AuditEventType.RELATED_PARTY_CREATED.name,
-                user=instance.user,
+                event_type=AuditEventType.LOAN_CREATED,
+                user=instance.contact.user,
                 entity_type='Loan',
                 entity_id=instance.id,
                 new_values= instance.to_dict(fields=fields),
@@ -202,19 +181,23 @@ def log_loan_changes(sender, instance, created, **kwargs):
 
     transaction.on_commit(
         lambda: audit_log(
-            event_type=AuditEventType.LOAN_UPDATED.name,
-            user=instance.user,
+            event_type=AuditEventType.LOAN_UPDATED,
+            user=instance.contact.user,
             entity_type='Loan',
             entity_id=instance.id,
             old_values=old_vals,
             new_values=new_vals,
-            changed_fields=changed,
             description=f"Updated Loan: {instance.loan_number}"
         )
     )
     
     logger.info(f"AuditLog: RelatedParty {instance.id} updated fields {changed}")
     return
+
+
+@receiver(pre_save, sender=PaymentRequest)
+def cache_old_loan(sender, instance, **kwargs):
+    cache_old_instance(sender=sender, instance=instance)
 
 
 @receiver(post_save, sender=PaymentRequest)
@@ -248,7 +231,7 @@ def log_payment_request_changes(sender, instance, created, **kwargs):
     if not changed:
         return  # No-op update
     
-    if old_vals['status'] != new_vals['status']:
+    if 'status' in old_vals and 'status' in new_vals and old_vals['status'] != new_vals['status']:
         transaction.on_commit(
             lambda: audit_log(
                 event_type=AuditEventType.PAYMENT_REQUEST_STATUS_CHANGED,
@@ -257,7 +240,6 @@ def log_payment_request_changes(sender, instance, created, **kwargs):
                 entity_id=instance.id,
                 old_values=old_vals,
                 new_values=new_vals,
-                changed_fields=changed,
                 description=(
                     f"PaymentRequest {instance.id} status changed from "
                     f"{old_vals['status']} to {new_vals['status']}"

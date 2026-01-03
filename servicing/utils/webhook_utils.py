@@ -46,20 +46,7 @@ def verify_signature(timestamp, raw_body, signature, loan_id, ip_addr):
         digestmod=hashlib.sha256,
     ).hexdigest()
 
-    # Expected format: v1=<signature>
-    if not signature.startswith('v1='):
-        audit_log(
-            event_type=AuditEventType.WEBHOOK_SIGNATURE_INVALID,
-            entity_type='Loan',
-            entity_id=loan_id,
-            description=f"Invalid signature format. Verification failed for loan {loan_id}",
-            user_ip=ip_addr
-        )
-        raise WebhookAuthenticationError('Invalid signature format', status_code=HTTP_400_BAD_REQUEST)
-
-    received_signature = signature.split('=', 1)[1]
-
-    if not constant_time_compare(received_signature, expected_signature):
+    if not constant_time_compare(signature, expected_signature):
         audit_log(
             event_type=AuditEventType.WEBHOOK_SIGNATURE_INVALID,
             entity_type='Loan',
@@ -194,7 +181,7 @@ def validate_auth(*args, request, loan_id, ip_addr):
     if is_duplicate:
         logger.info(f"Duplicate webhook detected for loan {loan_id} with idempotency_key {idempotency_key}")
         audit_log(
-            event_type=AuditEventType.WEBHOOK_DUPLICATE,
+            event_type=AuditEventType.WEBHOOK_IDEMPOTENT_DUPLICATE,
             entity_type='Loan',
             entity_id=loan_id,
             description=f"Duplicate webhook detected for loan {loan_id} with idempotency_key {idempotency_key}. Ignoring processing for loan {loan_id}",
